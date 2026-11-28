@@ -13,6 +13,12 @@ export const say = (o: OutputOptions, line: string) => (o.json || o.quiet ? Effe
 export const json = (o: OutputOptions, value: unknown) =>
   o.json ? Console.log(JSON.stringify(value, null, 2)) : Effect.void
 
+/** Prints notes (to stderr, not under --json, never a failure). */
+export const reportNotes = (o: OutputOptions, notes: readonly Issue[]) =>
+  Effect.gen(function* () {
+    if (!o.json) for (const n of notes) yield* Console.error(`! ${n.file}: ${n.problem}`)
+  })
+
 /** Prints issues (always, to stderr) and fails with IssuesFound when there are any. */
 export const reportIssues = (o: OutputOptions, issues: readonly Issue[]) =>
   Effect.gen(function* () {

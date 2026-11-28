@@ -7,7 +7,7 @@ import { doctor } from './doctor.ts'
 import { HARNESSES } from './harnesses.ts'
 import { leftovers } from './inventory/merge.ts'
 import { UsageError } from './errors.ts'
-import { json, reportIssues, say } from './output.ts'
+import { json, reportIssues, reportNotes, say } from './output.ts'
 import { apply, describeAction, plan } from './plan.ts'
 import { skillsAdd, skillsFanout, skillsRehash, skillsUpdate, skillsVerify } from './skills.ts'
 import { inventory, renderStatus } from './status.ts'
@@ -65,13 +65,15 @@ const sync = (flags: SyncFlags, check: boolean) =>
       const drift = planned.actions.map((a) => ({ file: a.file, problem: `drift: ${describeAction(a)}` }))
       const strict = flags.strict === true ? yield* strictIssues(root, flags.allow ?? []) : []
       const all = [...issues, ...drift, ...strict]
-      yield* json(flags, { ok: all.length === 0, issues: all })
+      yield* json(flags, { ok: all.length === 0, issues: all, notes: planned.notes })
+      yield* reportNotes(flags, planned.notes)
       yield* reportIssues(flags, all)
       return yield* say(flags, 'repoagents: ok')
     }
     yield* apply(root, planned.actions)
     for (const a of planned.actions) yield* say(flags, `✓ ${describeAction(a)}`)
-    yield* json(flags, { actions: planned.actions.map(describeAction), issues })
+    yield* json(flags, { actions: planned.actions.map(describeAction), issues, notes: planned.notes })
+    yield* reportNotes(flags, planned.notes)
     if (planned.actions.length === 0 && issues.length === 0) yield* say(flags, 'repoagents: up to date')
     if (isolate) for (const h of HARNESSES) yield* say(flags, `· ${h.name}: ${h.isolation}`)
     yield* reportIssues(flags, issues)

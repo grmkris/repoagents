@@ -3,7 +3,8 @@
 Master file. `CLAUDE.md` is a symlink to it — edit `AGENTS.md`. This repository uses itself: `bun run agents:check`
 runs `repoagents check` on it.
 
-repoagents keeps one repository's agent config consistent for Claude Code, Codex, Grok and Cursor. Read
+repoagents keeps one repository's agent config consistent for Claude Code, Codex, Grok, Cursor and Antigravity
+(`agy`). Read
 [README.md](README.md) for what it does and why.
 
 ## Stack

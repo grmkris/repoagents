@@ -20,6 +20,7 @@ const SHORT: Record<HarnessName, string> = {
   Codex: 'Codex',
   Grok: 'Grok',
   'Cursor agent': 'Cursor',
+  Antigravity: 'agy',
 }
 
 /** Nothing applies: say why (the first entry is the one that would have won). */

@@ -9,6 +9,10 @@
 // - Grok: .grok/config.toml > ~/.grok/config.toml > ~/.claude.json (user + local) > ~/.cursor/mcp.json > .mcp.json —
 //   a user server shadows a .mcp.json server of the same name. Imported servers cannot be switched off from the repo.
 // - Cursor agent: .cursor/mcp.json and ~/.cursor/mcp.json; nothing repo-level suppresses user servers.
+// - Antigravity (agy 1.5.19, verified 2026-11-28 with temp HOMEs and probe stdio servers): ~/.gemini/config/
+//   mcp_config.json > .agents/mcp_config.json — a user server shadows a workspace server of the same name. No
+//   `${VAR}` expansion in env or headers; stdio servers inherit the environment. Reads AGENTS.md and .agents/skills
+//   (not .claude/skills).
 
 type InstructionMode = 'direct' | 'fallback' | 'symlink-only'
 
@@ -73,5 +77,16 @@ export const HARNESSES: readonly Harness[] = [
     // Not verified yet: doctor warns that Cursor may list each linked skill twice.
     dedupesSkills: false,
     isolation: 'nothing repo-level; user servers in ~/.cursor/mcp.json still load',
+  },
+  {
+    name: 'Antigravity',
+    verified: '1.5.19',
+    instructions: ['AGENTS.md'],
+    agentsMd: 'direct',
+    skillDirs: ['.agents/skills'],
+    mcp: '.agents/mcp_config.json',
+    dedupesSkills: true,
+    isolation:
+      'nothing repo-level; a same-named server in ~/.gemini/config/mcp_config.json wins over .agents/mcp_config.json',
   },
 ]

@@ -111,7 +111,51 @@ describe('plan / apply', () => {
           }),
         )
         const files = (yield* plan(root, opts)).actions.map((a) => a.file).toSorted()
-        expect(files).toEqual(['.claude/settings.json', '.codex/config.toml', '.cursor/mcp.json', '.grok/config.toml'])
+        expect(files).toEqual([
+          '.agents/mcp_config.json',
+          '.claude/settings.json',
+          '.codex/config.toml',
+          '.cursor/mcp.json',
+          '.grok/config.toml',
+        ])
       }).pipe(Effect.provide(TestLayer)),
+  )
+
+  it.effect('writes .agents/mcp_config.json for Antigravity and notes servers agy cannot express', () =>
+    Effect.gen(function* () {
+      const root = fixture({
+        'AGENTS.md': '# A\n',
+        '.mcp.json': JSON.stringify({
+          mcpServers: {
+            myplan: server('https://myplan.lol/mcp'),
+            api: { type: 'http', url: 'https://x.dev/mcp', headers: { Authorization: 'Bearer ${API_TOKEN}' } },
+          },
+        }),
+      })
+      const first = yield* plan(root, opts)
+      expect(first.issues).toEqual([])
+      expect(first.notes).toEqual([
+        { file: '.agents/mcp_config.json', problem: 'api left out: agy cannot expand a ${VAR} header' },
+      ])
+      yield* apply(root, first.actions)
+      const agy: unknown = JSON.parse(readFileSync(join(root, '.agents/mcp_config.json'), 'utf8'))
+      expect(agy).toEqual({ mcpServers: { myplan: { serverUrl: 'https://myplan.lol/mcp' } } })
+      expect((yield* plan(root, opts)).actions).toEqual([])
+    }).pipe(Effect.provide(TestLayer)),
+  )
+
+  it.effect('leaves a hand-kept .agents/mcp_config.json alone when it says the same in another order', () =>
+    Effect.gen(function* () {
+      const root = fixture({
+        'AGENTS.md': '# A\n',
+        '.mcp.json': JSON.stringify({ mcpServers: { myplan: server('https://myplan.lol/mcp') } }),
+        '.agents/mcp_config.json': '{\n    "mcpServers": { "myplan": { "serverUrl": "https://myplan.lol/mcp" } }\n}\n',
+      })
+      const p = yield* plan(root, opts)
+      expect(p.issues).toEqual([])
+      expect(p.actions.map((a) => a.file)).not.toContain('.agents/mcp_config.json')
+      writeFileSync(join(root, '.agents/mcp_config.json'), '{"mcpServers":{}}\n')
+      expect((yield* plan(root, opts)).actions.map((a) => a.file)).toContain('.agents/mcp_config.json')
+    }).pipe(Effect.provide(TestLayer)),
   )
 })

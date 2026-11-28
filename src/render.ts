@@ -1,5 +1,5 @@
-// `.mcp.json` (Claude Code's shape, read natively by Claude and Grok) rendered for Codex (`.codex/config.toml`)
-// and Cursor (`.cursor/mcp.json`). Pure functions; validateServers rejects what one of the targets cannot express.
+// `.mcp.json` (Claude Code's shape, read natively by Claude and Grok) rendered for Codex (`.codex/config.toml`),
+// Cursor (`.cursor/mcp.json`) and Antigravity (`.agents/mcp_config.json`). Pure functions; validateServers rejects what one of the targets cannot express.
 import type { McpServer } from './schema.ts'
 
 const WHOLE_VAR = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/u
@@ -157,6 +157,40 @@ export const renderGrok = (servers: Readonly<Record<string, McpServer>>, version
       '',
     ]),
   ].join('\n')
+
+const hasVar = (v: string): boolean => v.includes('${')
+
+/** Why Antigravity cannot express a server, if it cannot: agy 1.5.19 expands no `${VAR}` anywhere (verified with
+ *  a probe server: `env` and `headers` arrive literally), but a stdio server inherits the environment, so an env
+ *  entry that only forwards a same-named variable can be dropped. */
+export const antigravityGap = (s: McpServer): string | undefined => {
+  if (Object.values(s.headers ?? {}).some(hasVar)) return 'a ${VAR} header'
+  if ((s.args ?? []).some(hasVar)) return 'a ${VAR} argument'
+  const renamed = Object.entries(s.env ?? {}).some(([k, v]) => hasVar(v) && WHOLE_VAR.exec(v)?.[1] !== k)
+  return renamed ? 'an env value that is not a same-named ${VAR}' : undefined
+}
+
+/** Antigravity JSON (`serverUrl`, as `agy mcp add` writes it). Servers it cannot express are left out; the caller
+ *  reports them with antigravityGap. */
+export const renderAntigravity = (servers: Readonly<Record<string, McpServer>>): string => {
+  const mcpServers = Object.fromEntries(
+    Object.entries(servers)
+      .filter(([, s]) => antigravityGap(s) === undefined)
+      .map(([name, s]) => {
+        if (kindOf(s) !== 'stdio') return [name, { serverUrl: s.url, ...(s.headers ? { headers: s.headers } : {}) }]
+        const env = Object.fromEntries(Object.entries(s.env ?? {}).filter(([, v]) => !hasVar(v)))
+        return [
+          name,
+          {
+            command: s.command,
+            ...(s.args?.length ? { args: s.args } : {}),
+            ...(Object.keys(env).length ? { env } : {}),
+          },
+        ]
+      }),
+  )
+  return `${JSON.stringify({ mcpServers }, null, 2)}\n`
+}
 
 /** Claude `allowedMcpServers` for the repository's servers: by URL for remote ones, by exact command for stdio. */
 export const claudeAllowlist = (servers: Readonly<Record<string, McpServer>>): Array<Record<string, unknown>> =>

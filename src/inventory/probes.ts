@@ -22,6 +22,22 @@ const LooseServer = Schema.Struct({
 })
 const Servers = Schema.Record(Schema.String, LooseServer)
 
+/** Antigravity's mcp_config.json: `serverUrl` (or `url`) and `disabled`, as `agy mcp add` writes it. */
+const AntigravityFile = Schema.Struct({
+  mcpServers: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        serverUrl: Schema.optional(Schema.String),
+        url: Schema.optional(Schema.String),
+        command: Schema.optional(Schema.String),
+        args: Schema.optional(Schema.Array(Schema.String)),
+        disabled: Schema.optional(Schema.Boolean),
+      }),
+    ),
+  ),
+})
+
 const ClaudeJson = Schema.Struct({
   mcpServers: Schema.optional(Servers),
   projects: Schema.optional(Schema.Record(Schema.String, Schema.Struct({ mcpServers: Schema.optional(Servers) }))),
@@ -58,6 +74,7 @@ const decodeJson = <S extends Schema.Top>(schema: S) => {
 const readClaudeJson = decodeJson(ClaudeJson)
 const readSettings = decodeJson(ClaudeSettings)
 const readMcp = decodeJson(McpFile)
+const readAntigravity = decodeJson(AntigravityFile)
 
 interface Server {
   readonly url?: string | undefined
@@ -142,6 +159,20 @@ const jsonServers = (abs: string) =>
     Effect.map((o) => (Option.isSome(o) ? (o.value.mcpServers ?? {}) : {})),
   )
 
+/** Servers of an Antigravity mcp_config.json, mapped onto the common shape. */
+const antigravityServers = (abs: string) =>
+  read(abs).pipe(
+    Effect.flatMap(readAntigravity),
+    Effect.map((o) =>
+      Object.fromEntries(
+        Object.entries(Option.isSome(o) ? (o.value.mcpServers ?? {}) : {}).map(([name, s]): [string, Server] => [
+          name,
+          { url: s.serverUrl ?? s.url, command: s.command, args: s.args, enabled: s.disabled !== true },
+        ]),
+      ),
+    ),
+  )
+
 const repoMcp = (root: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
@@ -161,6 +192,11 @@ const repoMcp = (root: string) =>
       ...serverEntries(tomlServers(yield* readToml(path.join(root, '.grok/config.toml'))), '.grok/config.toml', [
         ['Grok', 0, 'repo'],
       ]),
+      ...serverEntries(
+        yield* antigravityServers(path.join(root, '.agents/mcp_config.json')),
+        '.agents/mcp_config.json',
+        [['Antigravity', 1, 'repo']],
+      ),
     ]
   })
 
@@ -177,6 +213,7 @@ const userMcp = (root: string, h: Homes, display: (abs: string) => string) =>
     }))
     const codexFile = path.join(h.codexHome, 'config.toml')
     const cursorFile = path.join(h.home, '.cursor/mcp.json')
+    const agyFile = path.join(h.home, '.gemini/config/mcp_config.json')
     const entries = [
       ...serverEntries(claude.mcpServers ?? {}, display(claudeFile), [
         ['Claude Code', 2, 'user'],
@@ -192,6 +229,8 @@ const userMcp = (root: string, h: Homes, display: (abs: string) => string) =>
         ['Cursor agent', 1, 'user'],
         ...when(compat('cursor'), [['Grok', 3, 'compat']]),
       ]),
+      // agy: the user's file wins over the workspace's for the same name (verified with probe servers).
+      ...serverEntries(yield* antigravityServers(agyFile), display(agyFile), [['Antigravity', 0, 'user']]),
     ]
     return entries
   })
@@ -223,6 +262,7 @@ const skillsDeclared = (root: string, h: Homes, display: (abs: string) => string
         ['Codex', 0, 'repo'],
         ['Grok', 0, 'repo'],
         ['Cursor agent', 0, 'repo'],
+        ['Antigravity', 0, 'repo'],
       ]),
       // Grok and Cursor also read .claude/skills; the links point at the same .agents/skills directories.
       ...skillEntries(
@@ -248,6 +288,7 @@ const skillsDeclared = (root: string, h: Homes, display: (abs: string) => string
         [
           ['Codex', 1, 'user'],
           ['Grok', 1, 'user'],
+          ['Antigravity', 1, 'user'],
         ],
       ],
       [path.join(h.home, '.grok/skills'), [['Grok', 1, 'user']]],

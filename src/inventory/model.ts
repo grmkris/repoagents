@@ -1,8 +1,8 @@
 // What a harness may load in a repository, from any scope. Probes produce raw entries; merge.ts decides which one
 // wins per harness and name, and why the others do not apply.
 
-export type HarnessName = 'Claude Code' | 'Codex' | 'Grok' | 'Cursor agent'
-export const HARNESS_NAMES: readonly HarnessName[] = ['Claude Code', 'Codex', 'Grok', 'Cursor agent']
+export type HarnessName = 'Claude Code' | 'Codex' | 'Grok' | 'Cursor agent' | 'Antigravity'
+export const HARNESS_NAMES: readonly HarnessName[] = ['Claude Code', 'Codex', 'Grok', 'Cursor agent', 'Antigravity']
 
 export type Kind = 'mcp' | 'skill' | 'plugin'
 

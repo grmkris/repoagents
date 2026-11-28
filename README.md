@@ -1,6 +1,6 @@
 # repoagents
 
-**Repo-only agent config for Claude Code, Codex, Grok and Cursor.** One `AGENTS.md`, one `.mcp.json`, vendored skills
+**Repo-only agent config for Claude Code, Codex, Grok, Cursor and Antigravity (`agy`).** One `AGENTS.md`, one `.mcp.json`, vendored skills
 with provenance — committed in the repository, checked in CI, nothing installed on the machine.
 
 ```sh
@@ -14,14 +14,15 @@ bunx repoagents doctor   # explain what each harness loads here
 
 Every coding agent reads its config from different places:
 
-| Harness (verified)      | Instructions                                                                           | Skills                                | MCP servers                                     |
-| ----------------------- | -------------------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------- |
-| Claude Code 2.1.295     | `CLAUDE.md` (reads `AGENTS.md` only if no `CLAUDE.md` exists anywhere up the tree)     | `.claude/skills`                      | `.mcp.json`                                     |
-| Codex 0.162             | `AGENTS.md`                                                                            | `.agents/skills`                      | `.codex/config.toml` (TOML, trusted repos only) |
-| Grok 1.0.46             | `CLAUDE.md` only — ignores a real `AGENTS.md` and does not expand `@AGENTS.md` imports | `.agents/skills`, `.claude/skills`    | `.mcp.json`                                     |
-| Cursor agent 2026.09.23 | `AGENTS.md`, `.cursor/rules`                                                           | `.agents/skills` (+ `.claude/skills`) | `.cursor/mcp.json` (`${env:VAR}`)               |
+| Harness (verified)         | Instructions                                                                           | Skills                                | MCP servers                                          |
+| -------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------- |
+| Claude Code 2.1.295        | `CLAUDE.md` (reads `AGENTS.md` only if no `CLAUDE.md` exists anywhere up the tree)     | `.claude/skills`                      | `.mcp.json`                                          |
+| Codex 0.162                | `AGENTS.md`                                                                            | `.agents/skills`                      | `.codex/config.toml` (TOML, trusted repos only)      |
+| Grok 1.0.46                | `CLAUDE.md` only — ignores a real `AGENTS.md` and does not expand `@AGENTS.md` imports | `.agents/skills`, `.claude/skills`    | `.mcp.json`                                          |
+| Cursor agent 2026.09.23    | `AGENTS.md`, `.cursor/rules`                                                           | `.agents/skills` (+ `.claude/skills`) | `.cursor/mcp.json` (`${env:VAR}`)                    |
+| Antigravity (`agy`) 1.5.19 | `AGENTS.md`                                                                            | `.agents/skills`                      | `.agents/mcp_config.json` (`serverUrl`, no `${VAR}`) |
 
-So a repository that wants all four ends up with copies that drift. Three more problems show up in practice:
+So a repository that wants all five ends up with copies that drift. Three more problems show up in practice:
 
 1. **Vendored skills lose their origin.** You copy a skill from GitHub, tweak a sentence, and a month later nobody
    knows which upstream version it was, whether it was edited, or under which license.
@@ -40,13 +41,16 @@ AGENTS.md                     ──► CLAUDE.md -> AGENTS.md            (symli
 .agents/skills/sources.json       provenance for vendored skills (see below)
 .mcp.json                     ──► .codex/config.toml                (TOML, secrets by env var name)
                               ──► .cursor/mcp.json                  (${VAR} → ${env:VAR})
+                              ──► .agents/mcp_config.json           (Antigravity: url → serverUrl)
 ```
 
 - `CLAUDE.md` is a **symlink**, not an `@AGENTS.md` import, because Grok sends the import line verbatim. Put a line
   at the top of `AGENTS.md` saying it is the master, so agents edit it rather than the link.
 - Every MCP server is written as a full entry (Codex merges a project file field by field over the user's global
   config). Inline secrets, `${VAR:-default}` and `sse` servers are rejected because one of the targets cannot
-  express them. OAuth servers are just a URL; each harness keeps its own login, so the MCP server still sees
+  express them. Antigravity expands no `${VAR}` at all: an env entry that forwards a same-named variable is dropped
+  (stdio servers inherit the environment), and a server that needs `${VAR}` in a header, an argument or a renamed
+  env value is left out of `.agents/mcp_config.json` with a `!` note rather than rejected. OAuth servers are just a URL; each harness keeps its own login, so the MCP server still sees
   which client acted.
 - repoagents never writes through a symlink and never overwrites a hand-written `.codex/config.toml` or a
   `CLAUDE.md` with its own content without `--force`.
@@ -112,6 +116,7 @@ writes, verified 2026-10-10 with temporary home directories:
 | Codex        | `.codex/config.toml` > `~/.codex/config.toml`                                                     | repo entries replace same-named user ones (already the case)                                                                               | other user servers and skills; `CODEX_HOME=<dir>` for a clean run                                           |
 | Grok         | `.grok/config.toml` > `~/.grok/config.toml` > `~/.claude.json` > `.cursor/mcp.json` > `.mcp.json` | generated `.grok/config.toml` beats the user's config                                                                                      | servers imported from `~/.claude.json`/`~/.cursor`; `GROK_CLAUDE_MCPS_ENABLED=0 GROK_CURSOR_MCPS_ENABLED=0` |
 | Cursor agent | `.cursor/mcp.json`, `~/.cursor/mcp.json`                                                          | none                                                                                                                                       | user servers                                                                                                |
+| Antigravity  | `~/.gemini/config/mcp_config.json` > `.agents/mcp_config.json` (verified 2026-11-28, agy 1.5.19)  | none                                                                                                                                       | user servers; a same-named user server wins                                                                 |
 
 Without `--isolate`, a user's Grok server named like a repository server silently wins, and a machine-local Claude
 entry for the project path shadows `.mcp.json`; `status` marks both with `!`. Grok 1.0.46 reports servers from the
@@ -146,7 +151,8 @@ Global flags: `--cwd <dir>`, `--force`, `--json`, `--quiet`. Exit codes: 0 ok, 1
 (git/network), 4 invalid file, 5 unsafe write.
 
 Trust is per machine and cannot be committed: approve the repository once in each harness (Claude's trust
-dialog, Codex's trust prompt, `grok --trust`, `cursor-agent --trust`) and log in to OAuth MCP servers once per tool.
+dialog, Codex's trust prompt, `grok --trust`, `cursor-agent --trust`) and log in to OAuth MCP servers once per tool. `agy mcp list` shows only
+the user's servers; the workspace file is loaded when a session starts in the repository.
 
 ## Compared with other tools
 
@@ -157,8 +163,8 @@ dialog, Codex's trust prompt, `grok --trust`, `cursor-agent --trust`) and log in
 | Upstream skills committed as real files           | ✅                                         | ✅ (generated)                                     | ❌ gitignored, restored on install                  | ❌ symlinked/gitignored                             | optional                                              | ✅                                      |
 | Hash of the committed copy + recorded adaptations | ✅                                         | ❌                                                 | ❌ (`update --force` discards edits)                | ❌                                                  | ❌                                                    | ❌                                      |
 | License recorded                                  | ✅                                         | ❌                                                 | shown only                                          | ❌                                                  | ❌                                                    | ✅                                      |
-| MCP generation                                    | 3 harnesses                                | many                                               | 22 clients                                          | yes                                                 | ❌                                                    | yes                                     |
-| Harnesses                                         | 4 (verified)                               | 20+                                                | 80                                                  | several                                             | many                                                  | several                                 |
+| MCP generation                                    | 4 harnesses                                | many                                               | 22 clients                                          | yes                                                 | ❌                                                    | yes                                     |
+| Harnesses                                         | 5 (verified)                               | 20+                                                | 80                                                  | several                                             | many                                                  | several                                 |
 | CI drift check                                    | `check`                                    | `generate --check`                                 | ❌                                                  | ❌                                                  | `check` (skills)                                      | `audit`                                 |
 
 When to use something else:
@@ -177,7 +183,7 @@ and an honest record of which upstream skill you copied and how you changed it.
 
 - `status` reads config files; `--live` cross-checks Grok and Codex only (Claude and Cursor print text with slow
   health checks). Skill precedence between directories is not verified, so `status` lists every copy.
-- Four harnesses, each verified on the version in the table; behaviour changes upstream (it moves fast) and the
+- Five harnesses, each verified on the version in the table; behaviour changes upstream (it moves fast) and the
   table is updated when re-verified. Cursor's handling of a skill present in both `.agents/skills` and
   `.claude/skills` is not verified yet (`doctor` mentions it).
 - Bun is required for `bunx`; the release binaries include it.

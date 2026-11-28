@@ -1,5 +1,12 @@
 import { describe, expect, it } from '@effect/vitest'
-import { isGenerated, renderCodex, renderCursor, validateServers } from '../src/render.ts'
+import {
+  antigravityGap,
+  isGenerated,
+  renderAntigravity,
+  renderCodex,
+  renderCursor,
+  validateServers,
+} from '../src/render.ts'
 
 const servers = {
   myplan: { type: 'http' as const, url: 'https://myplan.lol/mcp' },
@@ -32,6 +39,19 @@ describe('render', () => {
         local: { env: { FOO_KEY: '${env:FOO_KEY}' } },
       },
     })
+  })
+
+  it('antigravity uses serverUrl, drops same-named env forwards, leaves out what agy cannot expand', () => {
+    const parsed: unknown = JSON.parse(renderAntigravity(servers))
+    expect(parsed).toEqual({
+      mcpServers: {
+        myplan: { serverUrl: 'https://myplan.lol/mcp' },
+        local: { command: 'bunx', args: ['shadcn@4', 'mcp'], env: { DEBUG: '1' } },
+      },
+    })
+    expect(antigravityGap(servers.api)).toBe('a ${VAR} header')
+    expect(antigravityGap({ command: 'x', env: { A: '${B}' } })).toContain('env value')
+    expect(antigravityGap({ command: 'x', args: ['--t=${T}'] })).toBe('a ${VAR} argument')
   })
 
   it('rejects inline secrets, sse and ${VAR:-default}', () => {

@@ -7,6 +7,8 @@ import {
   claudeAllowlist,
   isGenerated,
   sameGenerated,
+  antigravityGap,
+  renderAntigravity,
   renderCodex,
   renderCursor,
   renderGrok,
@@ -28,6 +30,8 @@ export interface Issue {
 export interface Plan {
   readonly actions: Action[]
   readonly issues: Issue[]
+  /** Worth saying, not drift: e.g. a server one harness cannot express and is left out of its file. */
+  readonly notes: Issue[]
 }
 
 const isStub = (text: string): boolean => text.trim() === '@AGENTS.md' || text.trim() === ''
@@ -89,6 +93,26 @@ const planSkillLinks = (root: string, out: Plan) =>
 const decodeMcp = Schema.decodeUnknownEffect(Schema.fromJsonString(McpFile))
 const decodeObject = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)))
 
+const canonical = (v: unknown): unknown =>
+  Array.isArray(v)
+    ? v.map(canonical)
+    : typeof v === 'object' && v !== null
+      ? Object.fromEntries(
+          Object.entries(v)
+            .toSorted(([a], [b]) => a.localeCompare(b))
+            .map(([k, x]) => [k, canonical(x)]),
+        )
+      : v
+
+/** Same JSON value, whatever the key order or indentation (a hand-kept file that already says it is in step). */
+const sameJson = (a: string, b: string): boolean => {
+  try {
+    return JSON.stringify(canonical(JSON.parse(a))) === JSON.stringify(canonical(JSON.parse(b)))
+  } catch {
+    return false
+  }
+}
+
 /** One generated MCP file: written when missing or ours, reported when hand-written or a symlink. */
 const planGenerated = (root: string, file: string, content: string, force: boolean, out: Plan) =>
   Effect.gen(function* () {
@@ -100,6 +124,7 @@ const planGenerated = (root: string, file: string, content: string, force: boole
     }
     const current = yield* readTextOption(abs)
     if (Option.isSome(current) && sameGenerated(current.value, content)) return
+    if (Option.isSome(current) && file.endsWith('.json') && sameJson(current.value, content)) return
     const ours = Option.isNone(current) || isGenerated(current.value) || file.endsWith('.json')
     if (ours || force) out.actions.push({ kind: 'write', file, content })
     else out.issues.push({ file, problem: 'hand-written file; move its servers into .mcp.json, then --force' })
@@ -133,7 +158,9 @@ const planClaudeAllowlist = (root: string, servers: Readonly<Record<string, McpS
     out.actions.push({ kind: 'write', file: CLAUDE_SETTINGS, content: `${JSON.stringify(next, null, 2)}\n` })
   })
 
-/** `.mcp.json` → `.codex/config.toml` + `.cursor/mcp.json` (+ `.grok/config.toml` and Claude's allowlist once
+const ANTIGRAVITY_CONFIG = '.agents/mcp_config.json'
+
+/** `.mcp.json` → `.codex/config.toml` + `.cursor/mcp.json` + `.agents/mcp_config.json` (+ `.grok/config.toml` and Claude's allowlist once
  *  isolated); refuses to replace hand-written or symlinked files. */
 const planMcp = (root: string, options: PlanOptions, out: Plan) =>
   Effect.gen(function* () {
@@ -155,9 +182,15 @@ const planMcp = (root: string, options: PlanOptions, out: Plan) =>
     const outputs: ReadonlyArray<readonly [string, string]> = [
       ['.codex/config.toml', renderCodex(servers, version)],
       ['.cursor/mcp.json', renderCursor(servers)],
+      [ANTIGRAVITY_CONFIG, renderAntigravity(servers)],
       ...(grokManaged ? ([[GROK_CONFIG, renderGrok(servers, version)]] as const) : []),
     ]
     for (const [file, content] of outputs) yield* planGenerated(root, file, content, force, out)
+    for (const [name, s] of Object.entries(servers)) {
+      const gap = antigravityGap(s)
+      if (gap !== undefined)
+        out.notes.push({ file: ANTIGRAVITY_CONFIG, problem: `${name} left out: agy cannot expand ${gap}` })
+    }
     yield* planClaudeAllowlist(root, servers, isolate, out)
   })
 
@@ -170,7 +203,7 @@ export interface PlanOptions {
 
 export const plan = (root: string, options: PlanOptions) =>
   Effect.gen(function* () {
-    const out: Plan = { actions: [], issues: [] }
+    const out: Plan = { actions: [], issues: [], notes: [] }
     yield* planInstructions(root, options.force, out)
     yield* planSkillLinks(root, out)
     yield* planMcp(root, options, out)
