@@ -69,6 +69,16 @@ const planInstructions = (root: string, force: boolean, out: Plan) =>
 const planSkillLinks = (root: string, out: Plan) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
+    const dir = path.join(root, CLAUDE_SKILLS_DIR)
+    const targetDir = yield* linkTarget(dir)
+    if (Option.isNone(targetDir)) return yield* planIndividualLinks(root, out)
+    if (path.resolve(dir, '..', targetDir.value) !== path.resolve(root, SKILLS_DIR) || !(yield* exists(dir)))
+      out.issues.push({ file: CLAUDE_SKILLS_DIR, problem: 'expected a directory or a link to ../.agents/skills' })
+  })
+
+const planIndividualLinks = (root: string, out: Plan) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path
     const names = yield* skillNames(root)
     for (const name of names) {
       const file = `${CLAUDE_SKILLS_DIR}/${name}`

@@ -46,6 +46,9 @@ AGENTS.md                     ──► CLAUDE.md -> AGENTS.md            (symli
 
 - `CLAUDE.md` is a **symlink**, not an `@AGENTS.md` import, because Grok sends the import line verbatim. Put a line
   at the top of `AGENTS.md` saying it is the master, so agents edit it rather than the link.
+- By default each skill gets its own link. If you already link `.claude/skills` to `../.agents/skills`, repoagents
+  accepts that layout and leaves the directory alone. A single link exposes new skills immediately. Individual
+  links let Claude keep extra files in its own directory.
 - Every MCP server is written as a full entry (Codex merges a project file field by field over the user's global
   config). Inline secrets, `${VAR:-default}` and `sse` servers are rejected because one of the targets cannot
   express them. Antigravity expands no `${VAR}` at all: an env entry that forwards a same-named variable is dropped

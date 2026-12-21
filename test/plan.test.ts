@@ -39,6 +39,28 @@ describe('plan / apply', () => {
     }).pipe(Effect.provide(TestLayer)),
   )
 
+  it.effect('accepts a single link to the skills directory and never manages children through it', () =>
+    Effect.gen(function* () {
+      const root = fixture({ '.agents/skills/one/SKILL.md': 'one', '.agents/skills/sources.json': '{}' })
+      mkdirSync(join(root, '.claude'))
+      symlinkSync('../.agents/skills', join(root, '.claude/skills'))
+      const p = yield* plan(root, opts)
+      expect(p.issues).toEqual([])
+      expect(p.actions).toEqual([])
+    }).pipe(Effect.provide(TestLayer)),
+  )
+
+  it.effect('refuses to create skill links through a symlink to another directory even with --force', () =>
+    Effect.gen(function* () {
+      const root = fixture({ '.agents/skills/one/SKILL.md': 'one', 'other/keep': 'keep' })
+      mkdirSync(join(root, '.claude'))
+      symlinkSync('../other', join(root, '.claude/skills'))
+      const p = yield* plan(root, { ...opts, force: true })
+      expect(p.issues.map((i) => i.file)).toEqual(['.claude/skills'])
+      expect(p.actions).toEqual([])
+    }).pipe(Effect.provide(TestLayer)),
+  )
+
   it.effect('prunes orphan skill links and flags real dirs in .claude/skills', () =>
     Effect.gen(function* () {
       const root = fixture({ 'AGENTS.md': '# A\n', '.claude/skills/real/SKILL.md': 'x' })
