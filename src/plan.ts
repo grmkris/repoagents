@@ -1,6 +1,7 @@
 // `repoagents` / `repoagents check`: compare the repository with the layout and list what to write (actions) and
 // what needs a person (issues). apply() carries out the actions; check reports them as drift.
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
+import { mergeCodex } from './codex.ts'
 import { UnsafeWrite } from './errors.ts'
 import { exists, linkTarget, listDir, readTextOption } from './fsx.ts'
 import {
@@ -134,6 +135,13 @@ const planGenerated = (root: string, file: string, content: string, force: boole
     }
     const current = yield* readTextOption(abs)
     if (Option.isSome(current) && sameGenerated(current.value, content)) return
+    if (file === '.codex/config.toml' && Option.isSome(current)) {
+      const merged = mergeCodex(current.value, content, force)
+      if ('problem' in merged) out.issues.push({ file, problem: merged.problem })
+      else if (!sameGenerated(current.value, merged.content))
+        out.actions.push({ kind: 'write', file, content: merged.content })
+      return
+    }
     if (Option.isSome(current) && file.endsWith('.json') && sameJson(current.value, content)) return
     const ours = Option.isNone(current) || isGenerated(current.value) || file.endsWith('.json')
     if (ours || force) out.actions.push({ kind: 'write', file, content })

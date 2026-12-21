@@ -55,8 +55,10 @@ AGENTS.md                     ──► CLAUDE.md -> AGENTS.md            (symli
   (stdio servers inherit the environment), and a server that needs `${VAR}` in a header, an argument or a renamed
   env value is left out of `.agents/mcp_config.json` with a `!` note rather than rejected. OAuth servers are just a URL; each harness keeps its own login, so the MCP server still sees
   which client acted.
-- repoagents never writes through a symlink and never overwrites a hand-written `.codex/config.toml` or a
-  `CLAUDE.md` with its own content without `--force`.
+- In `.codex/config.toml`, repoagents manages only top-level `mcp_servers` entries. You can keep model, memory,
+  profile and other project settings in the same file. For an existing hand-written MCP configuration, first copy
+  the servers to `.mcp.json`, then use `--force` once to adopt them. Invalid TOML stops the write even with `--force`.
+- repoagents refuses to write through file symlinks. Replacing a `CLAUDE.md` with its own content requires `--force`.
 
 ### Vendored skills with provenance
 
